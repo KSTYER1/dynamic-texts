@@ -1,6 +1,6 @@
 /*
 Dynamic Time/Date Filter — implementation
-Copyright (C) 2026 K_STYER, GPLv2 or later
+Copyright (C) 2026 K_STYER1, GPLv2 or later
 */
 
 #include <obs-module.h>

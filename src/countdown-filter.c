@@ -1,6 +1,6 @@
 /*
 Dynamic Countdown Filter — implementation
-Copyright (C) 2026 K_STYER, GPLv2 or later
+Copyright (C) 2026 K_STYER1, GPLv2 or later
 
 Counts down (or up after expiry) from a target date to/from now.
 Calendar-correct year/month breakdown using struct tm arithmetic.

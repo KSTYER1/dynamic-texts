@@ -1,6 +1,6 @@
 /*
 Dynamic Time/Date/Countdown - bundled OBS filter module
-Copyright (C) 2026 K_STYER
+Copyright (C) 2026 K_STYER1
 
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -34,7 +34,7 @@ MODULE_EXPORT const char *obs_module_name(void)
 
 MODULE_EXPORT const char *obs_module_author(void)
 {
-	return "K_STYER";
+	return "K_STYER1";
 }
 
 extern struct obs_source_info dtd_filter_info;
