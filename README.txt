@@ -1,4 +1,4 @@
-Dynamic Time/Date/Countdown - OBS Filter Plugin v1.3.0
+Dynamic Time/Date/Countdown - OBS Filter Plugin v1.3.1
 ======================================================
 
 Dynamic Time/Date/Countdown is a filter bundle for OBS text sources.
@@ -15,7 +15,7 @@ separately as `dynamic-next-stream`.
 Package Contents
 ----------------
 
-  dynamic-texts-1.3.0\
+  dynamic-texts-1.3.1\
     INSTALL.bat
     README.txt
     obs-plugins\

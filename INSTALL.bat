@@ -5,7 +5,7 @@ title Dynamic Texts (Filter Plugin) - Installer
 
 set "PLUGIN_NAME=dynamic-texts"
 set "PLUGIN_DISPLAY=Dynamic Texts (Filter Plugin)"
-set "PLUGIN_VERSION=1.3.0"
+set "PLUGIN_VERSION=1.3.1"
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 

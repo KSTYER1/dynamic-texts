@@ -1,5 +1,5 @@
 /*
-Dynamic Time/Date Filter — implementation
+Dynamic Time/Date Filter - implementation
 Copyright (C) 2026 K_STYER1, GPLv2 or later
 */
 
@@ -17,7 +17,7 @@ struct dtd_filter {
 	obs_source_t *self;
 
 	bool parent_valid;
-	obs_source_t *parent_src;
+	obs_weak_source_t *parent;
 
 	char *separator;
 
@@ -31,7 +31,7 @@ struct dtd_filter {
 	double interval_s;
 	double elapsed_s;
 
-	char last_text[256];
+	char *last_text;
 };
 
 static bool parent_is_text_source(obs_source_t *parent)
@@ -42,15 +42,25 @@ static bool parent_is_text_source(obs_source_t *parent)
 	if (!id)
 		return false;
 	return strcmp(id, "text_gdiplus") == 0 ||
+	       strcmp(id, "text_gdiplus_v3") == 0 ||
 	       strcmp(id, "text_ft2_source") == 0;
 }
-
-static const char *const DE_WEEKDAY_SHORT[7] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
 
 /* ISO 8601 week now lives in iso-week.h (shared with dock). */
 #define dtd_iso_week iso_week_from_tm
 
-static void dtd_compose_text(const struct dtd_filter *f, char *out, size_t out_size)
+static const char *weekday_key(int weekday)
+{
+	static const char *const keys[7] = {
+		"WeekdaySunday", "WeekdayMonday", "WeekdayTuesday", "WeekdayWednesday",
+		"WeekdayThursday", "WeekdayFriday", "WeekdaySaturday",
+	};
+	if (weekday < 0 || weekday > 6)
+		weekday = 0;
+	return keys[weekday];
+}
+
+static void dtd_compose_text(const struct dtd_filter *f, struct dstr *out)
 {
 	time_t raw = time(NULL);
 	struct tm t;
@@ -60,46 +70,43 @@ static void dtd_compose_text(const struct dtd_filter *f, char *out, size_t out_s
 	localtime_r(&raw, &t);
 #endif
 
-	struct dstr s;
-	dstr_init(&s);
-
 	const char *sep = (f->separator && *f->separator) ? f->separator : " ";
 
 	if (f->show_calendar_week) {
-		dstr_catf(&s, "KW %d", dtd_iso_week(&t));
+		dstr_catf(out, "%s %d", obs_module_text("CalendarWeekPrefix"), dtd_iso_week(&t));
 	}
 
 	if (f->show_weekday) {
-		if (s.len)
-			dstr_cat(&s, sep);
-		int wd = t.tm_wday;
-		if (wd < 0 || wd > 6)
-			wd = 0;
-		dstr_cat(&s, DE_WEEKDAY_SHORT[wd]);
+		if (out->len)
+			dstr_cat(out, sep);
+		dstr_cat(out, obs_module_text(weekday_key(t.tm_wday)));
 	}
 
 	if (f->show_date) {
-		if (s.len)
-			dstr_cat(&s, sep);
-		dstr_catf(&s, "%02d.%02d.%04d", t.tm_mday, t.tm_mon + 1, t.tm_year + 1900);
+		if (out->len)
+			dstr_cat(out, sep);
+		char date_buf[64];
+		const char *date_format = obs_module_text("DateFormat");
+		if (!date_format || !*date_format || strcmp(date_format, "DateFormat") == 0)
+			date_format = "%d.%m.%Y";
+		if (strftime(date_buf, sizeof(date_buf), date_format, &t) == 0)
+			date_buf[0] = '\0';
+		dstr_cat(out, date_buf);
 	}
 
 	if (f->show_time) {
-		if (s.len)
-			dstr_cat(&s, sep);
+		if (out->len)
+			dstr_cat(out, sep);
 		if (f->show_seconds)
-			dstr_catf(&s, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
+			dstr_catf(out, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
 		else
-			dstr_catf(&s, "%02d:%02d", t.tm_hour, t.tm_min);
-		if (f->show_uhr_text)
-			dstr_cat(&s, " Uhr");
+			dstr_catf(out, "%02d:%02d", t.tm_hour, t.tm_min);
+		if (f->show_uhr_text) {
+			const char *suffix = obs_module_text("TimeSuffix");
+			if (suffix && strcmp(suffix, "TimeSuffix") != 0)
+				dstr_cat(out, suffix);
+		}
 	}
-
-	if (s.len == 0)
-		dstr_cat(&s, "");
-
-	snprintf(out, out_size, "%s", s.array ? s.array : "");
-	dstr_free(&s);
 }
 
 static const char *dtd_get_name(void *unused)
@@ -130,7 +137,13 @@ static void dtd_update(void *data, obs_data_t *settings)
 	f->show_weekday = obs_data_get_bool(settings, "show_weekday");
 	f->show_calendar_week = obs_data_get_bool(settings, "show_calendar_week");
 
-	f->last_text[0] = '\0';
+	if (!f->show_time && !f->show_date && !f->show_weekday && !f->show_calendar_week) {
+		f->show_time = true;
+		obs_data_set_bool(settings, "show_time", true);
+	}
+
+	bfree(f->last_text);
+	f->last_text = NULL;
 	f->elapsed_s = 1e9;
 }
 
@@ -150,7 +163,10 @@ static void dtd_destroy(void *data)
 	struct dtd_filter *f = data;
 	if (!f)
 		return;
+	if (f->parent)
+		obs_weak_source_release(f->parent);
 	bfree(f->separator);
+	bfree(f->last_text);
 	bfree(f);
 }
 
@@ -166,10 +182,23 @@ static void dtd_defaults(obs_data_t *settings)
 	obs_data_set_default_bool(settings, "show_calendar_week", false);
 }
 
+static bool dtd_time_options_modified(obs_properties_t *props, obs_property_t *prop, obs_data_t *settings)
+{
+	UNUSED_PARAMETER(prop);
+	bool show_time = obs_data_get_bool(settings, "show_time");
+	bool show_seconds = obs_data_get_bool(settings, "show_seconds");
+	obs_property_set_enabled(obs_properties_get(props, "show_seconds"), show_time);
+	obs_property_set_enabled(obs_properties_get(props, "show_uhr_text"), show_time);
+	obs_property_set_enabled(obs_properties_get(props, "update_interval"), !show_time || !show_seconds);
+	return true;
+}
+
 static void dtd_filter_add(void *data, obs_source_t *parent)
 {
 	struct dtd_filter *f = data;
-	f->parent_src = parent;
+	if (f->parent)
+		obs_weak_source_release(f->parent);
+	f->parent = obs_source_get_weak_source(parent);
 	f->parent_valid = parent_is_text_source(parent);
 }
 
@@ -178,7 +207,10 @@ static void dtd_filter_remove(void *data, obs_source_t *parent)
 	UNUSED_PARAMETER(parent);
 	struct dtd_filter *f = data;
 	f->parent_valid = false;
-	f->parent_src = NULL;
+	if (f->parent) {
+		obs_weak_source_release(f->parent);
+		f->parent = NULL;
+	}
 }
 
 static obs_properties_t *dtd_properties(void *data)
@@ -197,14 +229,19 @@ static obs_properties_t *dtd_properties(void *data)
 		return props;
 	}
 
-	obs_properties_add_int(props, "update_interval", obs_module_text("UpdateInterval"), 1, 3600, 1);
+	obs_property_t *interval = obs_properties_add_int(props, "update_interval", obs_module_text("UpdateInterval"), 1, 3600, 1);
 	obs_properties_add_text(props, "separator", obs_module_text("Separator"), OBS_TEXT_DEFAULT);
 	obs_properties_add_bool(props, "show_calendar_week", obs_module_text("ShowCalendarWeek"));
 	obs_properties_add_bool(props, "show_weekday", obs_module_text("ShowWeekday"));
 	obs_properties_add_bool(props, "show_date", obs_module_text("ShowDate"));
-	obs_properties_add_bool(props, "show_time", obs_module_text("ShowTime"));
-	obs_properties_add_bool(props, "show_seconds", obs_module_text("ShowSeconds"));
+	obs_property_t *show_time = obs_properties_add_bool(props, "show_time", obs_module_text("ShowTime"));
+	obs_property_t *show_seconds = obs_properties_add_bool(props, "show_seconds", obs_module_text("ShowSeconds"));
 	obs_properties_add_bool(props, "show_uhr_text", obs_module_text("ShowUhrText"));
+	obs_property_set_modified_callback(show_time, dtd_time_options_modified);
+	obs_property_set_modified_callback(show_seconds, dtd_time_options_modified);
+	obs_property_set_enabled(obs_properties_get(props, "show_seconds"), f->show_time);
+	obs_property_set_enabled(obs_properties_get(props, "show_uhr_text"), f->show_time);
+	obs_property_set_enabled(interval, !f->show_time || !f->show_seconds);
 
 	return props;
 }
@@ -214,7 +251,7 @@ static void dtd_video_tick(void *data, float seconds)
 	struct dtd_filter *f = data;
 	f->elapsed_s += (double)seconds;
 
-	double interval = f->show_seconds ? 1.0 : f->interval_s;
+	double interval = (f->show_time && f->show_seconds) ? 1.0 : f->interval_s;
 	if (f->elapsed_s < interval)
 		return;
 	f->elapsed_s = 0.0;
@@ -222,22 +259,29 @@ static void dtd_video_tick(void *data, float seconds)
 	if (!f->parent_valid)
 		return;
 
-	obs_source_t *parent = obs_filter_get_parent(f->self);
+	obs_source_t *parent = f->parent ? obs_weak_source_get_source(f->parent) : NULL;
 	if (!parent)
 		return;
 
-	char buf[256];
-	dtd_compose_text(f, buf, sizeof(buf));
+	struct dstr text;
+	dstr_init(&text);
+	dtd_compose_text(f, &text);
+	const char *buf = text.array ? text.array : "";
 
-	if (strcmp(buf, f->last_text) == 0)
+	if (f->last_text && strcmp(buf, f->last_text) == 0) {
+		dstr_free(&text);
+		obs_source_release(parent);
 		return;
-	strncpy(f->last_text, buf, sizeof(f->last_text) - 1);
-	f->last_text[sizeof(f->last_text) - 1] = '\0';
+	}
+	bfree(f->last_text);
+	f->last_text = bstrdup(buf);
 
 	obs_data_t *settings = obs_data_create();
 	obs_data_set_string(settings, "text", buf);
 	obs_source_update(parent, settings);
 	obs_data_release(settings);
+	dstr_free(&text);
+	obs_source_release(parent);
 }
 
 static void dtd_video_render(void *data, gs_effect_t *effect)
@@ -250,7 +294,7 @@ static void dtd_video_render(void *data, gs_effect_t *effect)
 struct obs_source_info dtd_filter_info = {
 	.id = "dynamic_time_date_filter",
 	.type = OBS_SOURCE_TYPE_FILTER,
-	.output_flags = OBS_SOURCE_VIDEO,
+	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW,
 	.get_name = dtd_get_name,
 	.create = dtd_create,
 	.destroy = dtd_destroy,

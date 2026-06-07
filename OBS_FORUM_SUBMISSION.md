@@ -6,7 +6,7 @@ Dynamic Time/Date/Countdown
 
 ## Version
 
-1.3.0
+1.3.1
 
 ## Category
 
@@ -38,7 +38,7 @@ https://github.com/KSTYER1/dynamic-time-date-countdown
 
 ## Download URL
 
-https://github.com/KSTYER1/dynamic-time-date-countdown/releases/tag/v1.3.0
+https://github.com/KSTYER1/dynamic-time-date-countdown/releases/tag/v1.3.1
 
 ## Overview
 

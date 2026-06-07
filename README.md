@@ -38,7 +38,7 @@ package and is distributed separately as `dynamic-next-stream`.
 
 Recommended installer:
 
-1. Download the `*-setup.exe` file from the latest GitHub release.
+1. Download the `dynamic-texts-1.3.1-windows-x64-installer.exe` file from the latest GitHub release.
 2. Close OBS Studio.
 3. Run the installer and select your OBS Studio installation folder.
 4. Start OBS Studio again.
@@ -77,6 +77,13 @@ Restart OBS after installation. The filters appear in the filter menu for
 4. Configure the output format and timing options.
 
 ## Version History
+
+### 1.3.1
+
+- Accepted current OBS 32 GDI+ text source ids.
+- Tightened countdown date parsing and duration unit rollups.
+- Moved TXT export writes off the OBS tick path.
+- Added localized runtime labels and refreshed release packaging.
 
 ### 1.3.0
 

@@ -15,7 +15,9 @@
 !CMakePresets.json
 !LICENSE
 !OBS_FORUM_SUBMISSION.md
+!INSTALL.bat
 !README.md
+!README.txt
 
 # Exclude lock files
 *.lock.json
