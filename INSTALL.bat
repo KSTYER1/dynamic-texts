@@ -4,7 +4,7 @@ chcp 65001 >nul
 title Dynamic Texts (Filter Plugin) - Installer
 
 set "PLUGIN_NAME=dynamic-texts"
-set "PLUGIN_DISPLAY=Dynamic Texts (Filter Plugin)"
+set "PLUGIN_DISPLAY=Dynamic Time/Date/Countdown"
 set "PLUGIN_VERSION=1.3.1"
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
